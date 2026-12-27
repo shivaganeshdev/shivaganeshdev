@@ -54,7 +54,7 @@ def hero(name, w, h, lines, size, x, pill, psize):
     s = Svg(w, h, 'Shivaganesh Gajavelli. Full-stack and AI engineer who ships.'); s.paper()
     s.css = (f'.wipe{{transform-box:fill-box;transform-origin:left;animation:w .5s {EASE} 2.15s both}}@keyframes w{{from{{transform:scaleX(0)}}}}'
              '.ping{transform-box:fill-box;transform-origin:center;animation:g 1.8s ease-out infinite}@keyframes g{from{opacity:.8}to{transform:scale(2.6);opacity:0}}'
-             f'.cover{{animation:c .75s {EASE} 1.15s both}}@keyframes c{{to{{transform:translateX({w*1.5}px)}}}}'
+             f'.cover{{animation:c .75s {EASE} 1.15s both}}@keyframes c{{to{{transform:translateX({w+h*.95+60:.0f}px)}}}}'
              f'.streak{{animation:k .6s {EASE} both}}@keyframes k{{from{{transform:translateX(-80px);opacity:0}}}}')
     pw = width(pill, 'M', psize, 1) + psize*3.4; ph = psize*2.3; top = x*.75
     s.add('<g class="r" style="animation-delay:1.5s">')
@@ -152,7 +152,7 @@ def study(slug, title, sub):
 for p in OUT.glob('*'): p.unlink()
 PILL = 'CTO, NEXT360 / OPEN TO REMOTE ROLES'
 hero('hero', 1200, 420, ['FULL-STACK & AI', 'ENGINEER WHO'], 126, 60, PILL, 21)
-hero('hero-phone', 600, 440, ['FULL-STACK', '& AI ENGINEER', 'WHO'], 104, 34, PILL, 19)
+hero('hero-phone', 600, 420, ['FULL-STACK', '& AI ENGINEER', 'WHO'], 96, 34, PILL, 19)
 stats('stats', 1200, 4); stats('stats-phone', 600, 2)
 flow('flow', True); flow('flow-phone', False)
 ticker('stack', 1200); ticker('stack-phone', 600)
