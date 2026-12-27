@@ -12,10 +12,10 @@ INK, PAPER, PAPER2, LIME = '#000', '#f6f6f3', '#ecece7', '#66f400'
 EASE = 'cubic-bezier(.2,.8,.2,1)'
 
 def bric(wdth, wght):
-    f = TTFont(HERE/'bricolage.woff2'); ax = {a.axisTag: None for a in f['fvar'].axes}
+    f = TTFont(HERE/'bricolage.woff2', recalcTimestamp=False); ax = {a.axisTag: None for a in f['fvar'].axes}
     ax.update(wdth=wdth, wght=wght)
     return instantiateVariableFont(f, ax)
-FONTS = {'D': bric(75, 800), 'B': bric(100, 600), 'M': TTFont(HERE/'spacemono.woff2')}
+FONTS = {'D': bric(75, 800), 'B': bric(100, 600), 'M': TTFont(HERE/'spacemono.woff2', recalcTimestamp=False)}
 
 def width(t, font, size, ls=0):
     f = FONTS[font]; cm, hm = f.getBestCmap(), f['hmtx']
@@ -25,7 +25,7 @@ def face(used):
     css = ''
     for k, chars in used.items():
         if not chars: continue
-        b = io.BytesIO(); FONTS[k].save(b); b.seek(0); f = TTFont(b)
+        b = io.BytesIO(); FONTS[k].save(b); b.seek(0); f = TTFont(b, recalcTimestamp=False)
         s = Subsetter(); s.populate(text=''.join(chars)); s.subset(f)
         f.flavor = 'woff2'; o = io.BytesIO(); f.save(o)
         css += f"@font-face{{font-family:{k};src:url(data:font/woff2;base64,{base64.b64encode(o.getvalue()).decode()})}}"
@@ -128,6 +128,96 @@ def flow(name, wide):
         else: node(*d, 'DELIVERY', ['own refund', 'own payout'], text_h=130); tick(d[0]+36, d[1]+d[3]-36, round(t+.14, 3))
     s.save(name)
 
+# Product panels: each product is two 552x210 cards, side by side on desktop and stacked on phones.
+LOOP = 7
+def an(attr, *frames, tag='animate', extra=''):
+    ts, vs = zip(*frames); sp = ';'.join(['.3 .6 .2 1']*(len(ts)-1))
+    return f'<{tag} attributeName="{attr}" {extra} calcMode="spline" values="{";".join(map(str, vs))}" keyTimes="{";".join(map(str, ts))}" keySplines="{sp}" dur="{LOOP}s" repeatCount="indefinite"/>'
+def move(*frames): return an('transform', *frames, tag='animateTransform', extra='type="translate"')
+def on(t, a, b, d=.04): return [(0, a), (t, a), (round(t+d, 3), b), (.93, b), (.97, a), (1, a)]
+def box(s, x, y, w, h, fill='#fff', r=10, a='', sw=3, more=''): s.add(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="{fill}" stroke="#000" stroke-width="{sw}" {more}>{a}</rect>')
+def mark(s, cx, cy, t, r=16):
+    s.add(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{LIME}" stroke="#000" stroke-width="3">{an("fill", *on(t, PAPER2, LIME))}</circle>'
+          f'<path d="M{cx-7} {cy+.5}l5 5.500 9-11" fill="none" stroke="#000" stroke-width="3.500" pathLength="1" stroke-dasharray="1 2">{an("stroke-dashoffset", *on(t, 1.05, 0))}</path>')
+
+def expiry(s):
+    s.text(22, 38, 'EARLIEST EXPIRY SELLS FIRST', 'M', 17, ls=.5)
+    s.add('<rect x="418" y="66" width="112" height="116" rx="12" fill="none" stroke="#000" stroke-width="3" stroke-dasharray="8 7"/>'); s.text(447, 134, 'SOLD', 'D', 32)
+    for x, m, to in ((22, 'JUN', 128), (150, 'MAR', 128), (278, 'JAN', 140)):
+        jan = m == 'JAN'; t = .15 if jan else .36
+        s.add(f'<g><g>{move((0, "0 0"), (t, "0 0"), (t+.14, f"{to} 0"), (.92, f"{to} 0"), (.921, "0 0"), (1, "0 0"))}{an("opacity", (0, 0), (.05, 1), (.88, 1), (.92, 0), (1, 0))}')
+        box(s, x, 66, 112, 116, LIME if jan else '#fff', 12); s.text(x+20, 128, m, 'D', 46); s.text(x+21, 158, 'expiry', 'B', 19); s.add('</g></g>')
+def ledger(s):
+    s.text(22, 38, 'EVERY INVOICE BALANCES', 'M', 17, ls=.5); s.text(22, 100, 'DEBIT', 'D', 34); s.text(22, 166, 'CREDIT', 'D', 34)
+    def bar(x, y, w, fill, label, t):
+        box(s, x, y, w, 48, fill, 8, an('width', (0, 0), (t, 0), (t+.14, w), (.92, w), (.96, 0), (1, 0)))
+        s.text(x+14, y+31, label, 'B', 20, extra='', fill=INK); s.b[-1] = s.b[-1].replace('</text>', an('opacity', *on(t+.1, 0, 1))+'</text>')
+    bar(138, 64, 328, LIME, 'customer pays', .08); bar(138, 130, 238, '#fff', 'sales', .28); bar(376, 130, 90, PAPER2, 'GST', .42); mark(s, 506, 121, .6, 18)
+
+def dedupe(s):
+    s.text(22, 38, 'DUPLICATE STORIES REMOVED', 'M', 17, ls=.5)
+    for i, (a, b) in enumerate((('STORY A', 'source 1'), ('STORY B', 'source 2'), ('STORY A', 'source 3'))):
+        y = 56+i*46; dup = i == 2; t = .06+i*.09
+        s.add(f'<g><g>{an("opacity", (0, 0), (t, 0), (t+.05, 1), (.92, 1), (.96, 0), (1, 0))}<g opacity="{.35 if dup else 1}">{an("opacity", *on(.46, 1, .35)) if dup else ""}')
+        box(s, 22, y, 508, 38, '#fff', 9, an('fill', (0, '#fff'), (.34, '#fff'), (.38, LIME), (.5, LIME), (.56, '#fff'), (1, '#fff')) if a == 'STORY A' else '')
+        s.text(38, y+28, a, 'D', 27); s.text(140, y+26, b, 'B', 19); s.add('</g>')
+        if dup:
+            s.add(f'<path d="M34 {y+19}H{38+width("STORY A", "D", 27)+6:.0f}" stroke="#000" stroke-width="4" pathLength="1" stroke-dasharray="1 2">{an("stroke-dashoffset", *on(.44, 1.05, 0))}</path><g>{an("opacity", *on(.48, 0, 1))}'); s.text(428, y+26, 'removed', 'B', 19); s.add('</g>')
+        s.add('</g></g>')
+def summary(s):
+    s.text(22, 38, 'TAGGED, THEN SUMMARISED', 'M', 17, ls=.5)
+    for x, l, t in ((22, 'District', .3), (152, 'Representative', .4)):
+        w = width(l, 'B', 21)+36; s.add(f'<g>{an("opacity", *on(t, 0, 1))}<g>{move((0, "0 14"), (t, "0 14"), (t+.05, "0 0"), (1, "0 0"))}'); box(s, x, 56, round(w), 42, LIME, 21); s.text(x+18, 84, l, 'B', 21); s.add('</g></g>')
+    for i, w in enumerate((508, 470, 300)):
+        t = .52+i*.08; s.add(f'<rect x="22" y="{118+i*27}" width="{w}" height="13" rx="6.500">{an("width", (0, 0), (t, 0), (t+.09, w), (.93, w), (.97, 0), (1, 0))}</rect>')
+
+def call(s):
+    s.text(22, 38, 'A PATIENT CALLS', 'M', 17, ls=.5); hs = [18, 34, 58, 40, 70, 46, 26, 52, 74, 38, 60, 30, 48, 66, 36, 22, 54, 72, 44, 28, 50, 34, 20]
+    for i, h in enumerate(hs):
+        x = 28+i*22; a = max(8, h*.3)
+        s.add(f'<rect x="{x}" y="{96-h/2}" width="11" height="{h}" rx="5.500"><animate attributeName="height" values="{h};{a};{h}" dur="{.9+(i%5)*.17:.2f}s" repeatCount="indefinite"/><animate attributeName="y" values="{96-h/2};{96-a/2};{96-h/2}" dur="{.9+(i%5)*.17:.2f}s" repeatCount="indefinite"/></rect>')
+    box(s, 22, 146, 508, 44, LIME, 22); t = 'fixed rules check it before the LLM'; s.text(276-width(t, 'B', 21)/2, 175, t, 'B', 21)
+def routes(s):
+    s.text(22, 38, 'THEN ONE OF THREE THINGS HAPPENS', 'M', 17, ls=.5)
+    for i, (a, b) in enumerate((('EMERGENCY', 'fixed script, word for word'), ('KNOWN QUESTION', "the clinic's own answer"), ('NOT SURE', 'staff call back'))):
+        y = 56+i*46; t = .06+i*.3; e = round(t+.24, 2)
+        f = [(0, '#fff')]+([(t, '#fff')])+[(t+.03, LIME), (e, LIME), (round(e+.03, 2), '#fff')]+([(1, '#fff')])
+        box(s, 22, y, 508, 38, '#fff', 9, an('fill', *f)); s.text(38, y+28, a, 'D', 27); s.text(256, y+26, b, 'B', 19)
+
+def safe(s):
+    s.text(22, 38, 'SAFE: FIXED AUTOMATICALLY', 'M', 17, ls=.5)
+    for i, l in enumerate(('Missing alt text', 'Missing description')):
+        y = 60+i*66; box(s, 22, y, 508, 54, '#fff', 11); s.text(42, y+35, l, 'B', 23); mark(s, 498, y+27, .12+i*.13)
+def risky(s):
+    s.text(22, 38, 'RISKY: WAITS FOR THE CLIENT', 'M', 17, ls=.5); box(s, 22, 60, 508, 54, '#fff', 11); s.text(42, 95, 'Change a page URL', 'B', 23); mark(s, 498, 87, .7)
+    press = move((0, '0 0'), (.58, '0 0'), (.61, '4 4'), (.65, '0 0'), (1, '0 0'))
+    s.add('<rect x="26" y="134" width="200" height="50" rx="25"/><g>'+press); box(s, 22, 130, 200, 50, LIME, 25); s.text(122-width('APPROVE', 'D', 30)/2, 166, 'APPROVE', 'D', 30); s.add('</g>')
+    s.add(f'<g class="off"><g>{move((0, "330 4"), (.36, "330 4"), (.55, "196 0"), (.72, "196 0"), (.88, "330 4"), (1, "330 4"))}<path d="M0 156l0 34 8-7 6 13 8-4-6-12 11-1Z" fill="#fff" stroke="#000" stroke-width="3" stroke-linejoin="round"/></g></g>')
+
+def timer(s):
+    s.text(22, 38, 'THE SERVER HOLDS THE TIMER', 'M', 17, ls=.5)
+    s.add(f'<circle cx="84" cy="124" r="56" fill="#fff" stroke="#000" stroke-width="3"/><path d="M84 124V80" stroke="#000" stroke-width="6" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" values="0 84 124;360 84 124" dur="{LOOP}s" repeatCount="indefinite"/></path><circle cx="84" cy="124" r="7" fill="{LIME}" stroke="#000" stroke-width="3"/>')
+    for i in range(3):
+        x = 172+i*124; t = .04+i*.3
+        box(s, x, 78, 100, 92, '#fff', 12, an('fill', (0, '#fff'), (t, '#fff'), (t+.04, LIME), (.94, LIME), (.98, '#fff'), (1, '#fff')))
+        s.text(x+16, 124, f'{i+1}', 'D', 44); s.text(x+16, 154, 'section', 'B', 18)
+        if i < 2: s.add(f'<path d="M{x+106} 124h11m-5-6l6 6-6 6" fill="none" stroke="#000" stroke-width="3"/>')
+def sandbox(s):
+    s.text(22, 38, 'HIDDEN TESTS STAY ON THE SERVER', 'M', 17, ls=.5)
+    s.add('<path d="M190 125H330" stroke="#000" stroke-width="3"/>')
+    s.add(f'<g class="off"><g>{move((0, "150 0"), (.12, "150 0"), (.34, "350 0"), (1, "350 0"))}<rect x="-19" y="111" width="50" height="28" rx="7" fill="{LIME}" stroke="#000" stroke-width="3"/>'); s.text(-10, 131, 'code', 'B', 15); s.add('</g></g>')
+    box(s, 22, 64, 170, 122, '#fff', 12); s.text(40, 104, 'BROWSER', 'D', 32)
+    for i, w in enumerate((118, 84, 102)): s.add(f'<rect x="40" y="{120+i*18}" width="{w}" height="9" rx="4.500"/>')
+    box(s, 320, 64, 210, 122, '#fff', 12); s.text(338, 104, 'SANDBOX', 'D', 32)
+    for i in range(3): mark(s, 356+i*48, 148, .42+i*.1)
+
+def product(name, alt, a, b):
+    for phone in (0, 1):
+        s = Svg(600 if phone else 1200, 498 if phone else 264, alt); s.paper()
+        for i, f in enumerate((a, b)):
+            x, y = (22, 24+i*234) if phone else (32+i*580, 24); s.add(f'<g transform="translate({x} {y})">'); s.card(0, 0, 552, 210); f(s); s.add('</g>')
+        s.save(name+('-phone' if phone else ''))
+
 def ticker(name, w):
     items = ['FASTAPI', 'NESTJS', 'NEXT.JS', 'REACT', 'EXPO', 'POSTGRESQL', 'PRISMA', 'REDIS', 'GEMINI', 'OPENAI', 'CLAUDE', 'PIPECAT', 'DOCKER']
     s = Svg(w, 96, 'Stack: '+', '.join(items)); s.add(f'<rect width="{w}" height="96"/>'); x = 24; one = []
@@ -166,6 +256,11 @@ hero('hero', 1200, 420, ['FULL-STACK & AI', 'ENGINEER WHO'], 126, 60, PILL, 21)
 hero('hero-phone', 600, 420, ['FULL-STACK', '& AI ENGINEER', 'WHO'], 96, 34, PILL, 19)
 stats('stats', 1200, 4); stats('stats-phone', 600, 2)
 flow('flow', True); flow('flow-phone', False)
+product('slixo', 'Slixo: the batch that expires first is sold first, and every invoice balances as debit and credit.', expiry, ledger)
+product('nayak', 'Nayak: duplicate stories are removed, then each story is tagged to a district and representative and summarised.', dedupe, summary)
+product('receptionist', 'AI phone receptionist: fixed rules check each call before the LLM. Emergencies get a fixed script, known questions get the clinic\u2019s own answer, anything else becomes a callback.', call, routes)
+product('slickseo', 'SlickSEO: safe fixes are applied automatically. Risky changes wait until the client approves.', safe, risky)
+product('exams', 'Proctored exams: the server holds the timer, sections only move forward, and code runs against hidden tests in a sandbox.', timer, sandbox)
 ticker('stack', 1200); ticker('stack-phone', 600)
 button('linkedin', 'LinkedIn', LIME); button('next360', 'next360.in', PAPER)
 for a in [('arjun-photography', 'Arjun Studio', 'Product photographer'), ('aura-interiors', 'Aura Interiors', 'Interior design studio'), ('auracare-maternity', 'AuraCare', 'Maternity clinic'), ('astrix', 'Astrix', 'Space manufacturing')]: study(*a)

@@ -40,21 +40,56 @@ One order can hold products from several vendors, so each order is split per ven
 Every invoice posts to a double-entry ledger, and the earliest-expiring batch is sold first. It has 1,026 passing unit tests, daily backups and a weekly restore test.<br>
 <sub>Next.js · NestJS · Prisma · PostgreSQL</sub>
 
+<picture>
+  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="assets/slixo-phone-still.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="assets/slixo-still.svg">
+  <source media="(max-width: 640px)" srcset="assets/slixo-phone.svg">
+  <img src="assets/slixo.svg" alt="Slixo: the batch that expires first is sold first, and every invoice balances as debit and credit." width="100%">
+</picture>
+
 **Nayak** · News desk for public offices<br>
 Collects public sources every 3 hours, removes duplicate stories with embeddings, tags each one to a district and representative, and summarises it with Gemini.<br>
 <sub>FastAPI · PostgreSQL · Gemini · React · Expo</sub>
+
+<picture>
+  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="assets/nayak-phone-still.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="assets/nayak-still.svg">
+  <source media="(max-width: 640px)" srcset="assets/nayak-phone.svg">
+  <img src="assets/nayak.svg" alt="Nayak: duplicate stories are removed, then each story is tagged to a district and representative and summarised." width="100%">
+</picture>
 
 **AI phone receptionist** · Pilot build for clinics, starting in Telugu<br>
 Fixed rules run before the LLM, so emergency replies are never generated. Questions it can't answer become a callback.<br>
 <sub>Python · Pipecat · Sarvam · Gemini · Plivo</sub>
 
+<picture>
+  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="assets/receptionist-phone-still.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="assets/receptionist-still.svg">
+  <source media="(max-width: 640px)" srcset="assets/receptionist-phone.svg">
+  <img src="assets/receptionist.svg" alt="AI phone receptionist: fixed rules check each call before the LLM. Emergencies get a fixed script, known questions get the clinic’s own answer, anything else becomes a callback." width="100%">
+</picture>
+
 **SlickSEO** · SEO automation, pre-launch<br>
 Applies safe fixes by itself and holds risky changes until the client approves them.<br>
 <sub>Next.js · Supabase · Inngest · n8n</sub>
 
+<picture>
+  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="assets/slickseo-phone-still.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="assets/slickseo-still.svg">
+  <source media="(max-width: 640px)" srcset="assets/slickseo-phone.svg">
+  <img src="assets/slickseo.svg" alt="SlickSEO: safe fixes are applied automatically. Risky changes wait until the client approves." width="100%">
+</picture>
+
 **Proctored exams** · Internal tool for developer hiring<br>
 The server holds the timer, code runs in a sandbox, and hidden tests never reach the browser.<br>
 <sub>FastAPI · SQLAlchemy · WebSockets</sub>
+
+<picture>
+  <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="assets/exams-phone-still.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="assets/exams-still.svg">
+  <source media="(max-width: 640px)" srcset="assets/exams-phone.svg">
+  <img src="assets/exams.svg" alt="Proctored exams: the server holds the timer, sections only move forward, and code runs against hidden tests in a sandbox." width="100%">
+</picture>
 
 ## Front-end studies
 
