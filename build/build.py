@@ -1,0 +1,160 @@
+"""Builds the animated SVGs in assets/. Needs: pip install fonttools brotli, and ImageMagick.
+Fonts: Bricolage Grotesque and Space Mono (both SIL Open Font License)."""
+import base64, io, subprocess, sys
+from pathlib import Path
+from fontTools.ttLib import TTFont
+from fontTools.subset import Subsetter
+from fontTools.varLib.instancer import instantiateVariableFont
+
+HERE = Path(__file__).parent; OUT = HERE.parent/'assets'
+WORK = Path.home()/'Projects/Slick-portfolio/public/work'
+INK, PAPER, PAPER2, LIME = '#000', '#f6f6f3', '#ecece7', '#66f400'
+EASE = 'cubic-bezier(.2,.8,.2,1)'
+
+def bric(wdth, wght):
+    f = TTFont(HERE/'bricolage.woff2'); ax = {a.axisTag: None for a in f['fvar'].axes}
+    ax.update(wdth=wdth, wght=wght)
+    return instantiateVariableFont(f, ax)
+FONTS = {'D': bric(75, 800), 'B': bric(100, 600), 'M': TTFont(HERE/'spacemono.woff2')}
+
+def width(t, font, size, ls=0):
+    f = FONTS[font]; cm, hm = f.getBestCmap(), f['hmtx']
+    return sum(hm[cm[ord(c)]][0] for c in t)*size/f['head'].unitsPerEm + ls*len(t)
+
+def face(used):
+    css = ''
+    for k, chars in used.items():
+        if not chars: continue
+        b = io.BytesIO(); FONTS[k].save(b); b.seek(0); f = TTFont(b)
+        s = Subsetter(); s.populate(text=''.join(chars)); s.subset(f)
+        f.flavor = 'woff2'; o = io.BytesIO(); f.save(o)
+        css += f"@font-face{{font-family:{k};src:url(data:font/woff2;base64,{base64.b64encode(o.getvalue()).decode()})}}"
+    return css
+
+class Svg:
+    def __init__(s, w, h, alt): s.w, s.h, s.alt, s.b, s.css, s.used = w, h, alt, [], '', {k: set() for k in FONTS}
+    def add(s, x): s.b.append(x)
+    def text(s, x, y, t, font, size, fill=INK, ls=0, extra=''):
+        s.used[font] |= set(t); t = t.replace('&', '&amp;')
+        s.add(f'<text x="{x:.1f}" y="{y:.1f}" font-family="{font}" font-size="{size}" fill="{fill}" letter-spacing="{ls}" {extra}>{t}</text>')
+    def paper(s, r=0):
+        s.add(f'<defs><pattern id="p" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1.2" cy="1.2" r="1.1" fill="#000" opacity=".16"/></pattern></defs>'
+              f'<rect width="{s.w}" height="{s.h}" fill="{PAPER}"/><rect width="{s.w}" height="{s.h}" fill="url(#p)"/>')
+    def card(s, x, y, w, h, fill='#fff', r=18, sh=6):
+        s.add(f'<rect x="{x+sh}" y="{y+sh}" width="{w}" height="{h}" rx="{r}"/><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="{fill}" stroke="#000" stroke-width="3"/>')
+    def save(s, name):
+        # -still files are for people who turn motion off (picked by <picture> in the README)
+        for suffix, css in (('', RISE+s.css+'@media (prefers-reduced-motion:reduce){*{animation:none!important}.off{display:none}}'), ('-still', '.off{display:none}')):
+          (OUT/f'{name}{suffix}.svg').write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {s.w} {s.h}" width="{s.w}" height="{s.h}" role="img" aria-label="{s.alt}">'
+            f'<style>{face(s.used)}{css}</style>{"".join(s.b)}</svg>')
+
+RISE = f'.r{{animation:r .7s {EASE} both}}@keyframes r{{from{{opacity:0;transform:translateY(28px)}}}}'
+
+def hero(name, w, h, lines, size, x, pill, psize):
+    s = Svg(w, h, 'Shivaganesh Gajavelli. Full-stack and AI engineer who ships.'); s.paper()
+    s.css = (f'.wipe{{transform-box:fill-box;transform-origin:left;animation:w .5s {EASE} 2.15s both}}@keyframes w{{from{{transform:scaleX(0)}}}}'
+             '.ping{transform-box:fill-box;transform-origin:center;animation:g 1.8s ease-out infinite}@keyframes g{from{opacity:.8}to{transform:scale(2.6);opacity:0}}'
+             f'.cover{{animation:c .75s {EASE} 1.15s both}}@keyframes c{{to{{transform:translateX({w*1.5}px)}}}}'
+             f'.streak{{animation:k .6s {EASE} both}}@keyframes k{{from{{transform:translateX(-80px);opacity:0}}}}')
+    pw = width(pill, 'M', psize, 1) + psize*3.4; ph = psize*2.3; top = x*.75
+    s.add('<g class="r" style="animation-delay:1.5s">')
+    s.add(f'<rect x="{x}" y="{top}" width="{pw:.1f}" height="{ph}" rx="{ph/2}" fill="#fff" stroke="#000" stroke-width="3"/>')
+    cx, cy = x+psize*1.3, top+ph/2
+    s.add(f'<circle class="ping off" cx="{cx}" cy="{cy}" r="{psize*.36}" fill="{LIME}"/><circle cx="{cx}" cy="{cy}" r="{psize*.36}" fill="{LIME}" stroke="#000" stroke-width="2.5"/>')
+    s.text(x+psize*2.3, top+ph/2+psize*.34, pill, 'M', psize, ls=1); s.add('</g>')
+    y = top+ph+size*.98
+    for i, l in enumerate(lines):
+        last = i == len(lines)-1
+        s.add(f'<g class="r" style="animation-delay:{1.6+i*.14:.2f}s">')
+        s.text(x, y, l, 'D', size, ls=-1)
+        if last:
+            mx = x+width(l+' ', 'D', size, -1); mw = width('SHIPS.', 'D', size, -1)+size*.24
+            s.add(f'<rect class="wipe" x="{mx:.1f}" y="{y-size*.8:.1f}" width="{mw:.1f}" height="{size*.92:.1f}" fill="{LIME}"/>')
+            s.text(mx+size*.12, y, 'SHIPS.', 'D', size, ls=-1)
+        s.add('</g>'); y += size*.96
+    # same boot splash as the portfolio, leaving as a skewed wipe
+    n = 'SHIVAGANESH'; ns = w*.105; nw = width(n, 'D', ns); sx = (w-nw)/2+ns*.45
+    s.add(f'<g class="cover off"><path d="M-{h*.45} 0H{w+h*.45}L{w} {h}H-{h*.9}Z"/><path d="M-{h*.45-26} 0h-26l-{h*.45} {h}h26Z" fill="{LIME}"/><g class="streak"><path d="M{sx-ns*.85:.1f} {h/2-ns*.12:.1f}h{ns*.7:.1f}l-{ns*.1:.1f} {ns*.2:.1f}h-{ns*.7:.1f}Z" fill="{LIME}"/></g>')
+    s.text(sx, h/2+ns*.33, n, 'D', ns, PAPER); s.add('</g>'); s.save(name)
+
+STATS = [('TEAM', '12', 'people led at Next360'), ('MOBILE', '84', 'Expo screens built'), ('QUALITY', '2,600+', 'tests in six projects'), ('LAUNCH', '~30', 'early customers')]
+def stats(name, w, cols):
+    m = 24; gap = 26; cw = (w-2*m-(cols-1)*gap)/cols; ch = 190; rows = 4//cols; h = 2*m+rows*ch+(rows-1)*gap
+    s = Svg(w, h, 'Led a team of 12 at Next360. 84 Expo screens. 2,600+ tests across six projects. About 30 early customers.'); s.paper()
+    s.css = '.t{transform-box:fill-box;transform-origin:center;animation:t 6s ease-in-out infinite}@keyframes t{0%,100%{transform:rotate(-1.1deg)}50%{transform:rotate(1.1deg)}}'
+    for i, (k, n, l) in enumerate(STATS):
+        x = m+(i%cols)*(cw+gap); y = m+(i//cols)*(ch+gap)
+        s.add(f'<g class="r" style="animation-delay:{.15+i*.12:.2f}s"><g class="t" style="animation-delay:-{i*1.5}s">'); s.card(x, y, cw, ch, LIME if i == 2 else '#fff')
+        s.text(x+22, y+40, k, 'M', 18, ls=2); s.text(x+20, y+122, n, 'D', 92, ls=-1); s.text(x+22, y+162, l, 'B', 21); s.add('</g></g>')
+    s.save(name)
+
+def flow(name, wide):
+    w, h = (1200, 430) if wide else (600, 760)
+    s = Svg(w, h, 'How a Next360 order works: one order is split per vendor, and each vendor has its own delivery and payout.'); s.paper()
+    s.css = '.d{animation:d 3s linear infinite}@keyframes d{from{stroke-dashoffset:112}to{stroke-dashoffset:-2}}.n{animation:n 3s ease-out infinite}@keyframes n{0%,14%{opacity:0}18%{opacity:1}60%,100%{opacity:0}}'
+    def node(x, y, bw, bh, label, sub, fill='#fff'):
+        s.card(x, y, bw, bh, fill, 16, 5); s.text(x+20, y+bh/2-2, label, 'D', 34); s.text(x+20, y+bh/2+24, sub, 'B', 18)
+    paths = []
+    if wide:
+        a = (40, 165, 230, 100); V = [(430, 40+i*125, 270, 96) for i in range(3)]; D = [(860, 40+i*125, 300, 96) for i in range(3)]
+        for v, d in zip(V, D):
+            sx, sy, ex, ey = a[0]+a[2]+5, a[1]+50, v[0], v[1]+48
+            paths += [(f'M{sx} {sy}C{sx+80} {sy} {ex-80} {ey} {ex} {ey}', 0), (f'M{v[0]+v[2]+5} {ey}H{d[0]}', 1.0)]
+    else:
+        a = (150, 30, 300, 100); V = [(16+i*194, 290, 176, 100) for i in range(3)]; D = [(16+i*194, 550, 176, 150) for i in range(3)]
+        for v, d in zip(V, D):
+            cx = v[0]+88
+            paths += [(f'M300 135C300 210 {cx} 210 {cx} 290', 0), (f'M{cx} 395V550', 1.0)]
+    for i, (p, dl) in enumerate(paths):
+        dl += (i//2)*.25
+        s.add(f'<path d="{p}" fill="none" stroke="#000" stroke-width="3"/><path class="d off" style="animation-delay:{dl}s" pathLength="100" d="{p}" fill="none" stroke="#000" stroke-width="15" stroke-linecap="round" stroke-dasharray="9 220" stroke-dashoffset="112"/><path class="d off" style="animation-delay:{dl}s" pathLength="100" d="{p}" fill="none" stroke="{LIME}" stroke-width="9" stroke-linecap="round" stroke-dasharray="9 220" stroke-dashoffset="112"/>')
+    node(*a, 'ONE ORDER', 'one checkout', LIME)
+    for i, (v, d) in enumerate(zip(V, D)):
+        node(*v, f'VENDOR {"ABC"[i]}', 'packs its part')
+        if wide: node(*d, 'OWN DELIVERY', 'own refund and payout')
+        else:
+            s.card(*d, '#fff', 16, 5); s.text(d[0]+16, d[1]+48, 'DELIVERY', 'D', 34)
+            for j, t in enumerate(('own refund', 'own payout')): s.text(d[0]+18, d[1]+86+j*28, t, 'B', 20)
+    s.save(name)
+
+def ticker(name, w):
+    items = ['FASTAPI', 'NESTJS', 'NEXT.JS', 'REACT', 'EXPO', 'POSTGRESQL', 'PRISMA', 'REDIS', 'GEMINI', 'OPENAI', 'CLAUDE', 'PIPECAT', 'DOCKER']
+    s = Svg(w, 96, 'Stack: '+', '.join(items)); s.add(f'<rect width="{w}" height="96"/>'); x = 24; one = []
+    for t in items: one.append((x, t)); x += width(t, 'D', 50)+84
+    total = x-24
+    s.css = f'.m{{animation:m 26s linear infinite}}@keyframes m{{to{{transform:translateX(-{total:.1f}px)}}}}'; s.add('<g class="m">')
+    for k in range(2):
+        for ix, t in one:
+            px = ix+k*total; s.text(px, 65, t, 'D', 50, PAPER); e = px+width(t, 'D', 50)+20
+            s.add(f'<path d="M{e+8:.1f} 40h38l-8 15h-38Z" fill="{LIME}"/>')
+    s.add('</g>'); s.save(name)
+
+def button(name, label, fill):
+    w0 = width(label, 'B', 24, .5); w = round(w0+110); s = Svg(w+8, 68, label)
+    s.css = f'.z{{animation:z 5s {EASE} infinite}}@keyframes z{{0%,55%{{transform:translateX(-{w+60}px)}}75%,100%{{transform:translateX({w+60}px)}}}}'
+    s.add(f'<clipPath id="c"><rect x="2" y="2" width="{w}" height="58" rx="29"/></clipPath><rect x="6" y="6" width="{w}" height="58" rx="29"/><rect x="2" y="2" width="{w}" height="58" rx="29" fill="{fill}"/>'
+          f'<g clip-path="url(#c)"><path class="z off" d="M20 0h70l-26 64h-70Z" fill="{PAPER if fill == LIME else LIME}"/></g><rect x="2" y="2" width="{w}" height="58" rx="29" fill="none" stroke="#000" stroke-width="3"/>')
+    s.text(28, 39, label, 'B', 24, ls=.5); cx = w-29
+    s.add(f'<circle cx="{cx}" cy="31" r="21"/><path d="M{cx-7} 38l14-14m-11 0h11v11" fill="none" stroke="{LIME}" stroke-width="3.5"/>'); s.save(name)
+
+def study(slug, title, sub):
+    w, h = 580, 470; vx, vy, vw, vh = 14, 14, 544, 340
+    img = subprocess.run(['magick', str(WORK/slug/'full.webp'), '-resize', '760x', '-quality', '62', 'webp:-'], capture_output=True, check=True).stdout
+    iw, ih = map(int, subprocess.run(['magick', 'identify', '-format', '%w %h', 'webp:-'], input=img, capture_output=True, check=True).stdout.split())
+    full = ih*vw/iw; move = full-vh; dur = max(14, move/90)
+    s = Svg(w, h, f'{title}, {sub}: the full landing page scrolling')
+    s.css = f'.s{{animation:s {dur:.0f}s ease-in-out infinite alternate}}@keyframes s{{0%,12%{{transform:none}}88%,100%{{transform:translateY(-{move:.0f}px)}}}}'
+    s.card(vx-10, vy-10, 564, 452, '#fff', 18, 7)
+    s.add(f'<clipPath id="c"><path d="M{vx-8.5} 340V22q0-16.500 16.500-16.500h528q16.500 0 16.500 16.500V340Z"/></clipPath><g clip-path="url(#c)"><g transform="translate({vx-8.5} 5.500) scale(1.0312)"><image class="s" width="{vw}" height="{full:.0f}" href="data:image/webp;base64,{base64.b64encode(img).decode()}"/></g></g><path d="M4 340H568" stroke="#000" stroke-width="3"/>')
+    s.text(28, 398, title.upper(), 'D', 46); s.text(29, 430, sub, 'B', 22)
+    s.add(f'<circle cx="524" cy="398" r="25" fill="{LIME}" stroke="#000" stroke-width="3"/><path d="M516 406l16-16m-12 0h12v12" fill="none" stroke="#000" stroke-width="3.500"/>'); s.save(slug)
+
+for p in OUT.glob('*'): p.unlink()
+PILL = 'CTO, NEXT360 / OPEN TO REMOTE ROLES'
+hero('hero', 1200, 420, ['FULL-STACK & AI', 'ENGINEER WHO'], 126, 60, PILL, 21)
+hero('hero-phone', 600, 440, ['FULL-STACK', '& AI ENGINEER', 'WHO'], 104, 34, PILL, 19)
+stats('stats', 1200, 4); stats('stats-phone', 600, 2)
+flow('flow', True); flow('flow-phone', False)
+ticker('stack', 1200); ticker('stack-phone', 600)
+button('linkedin', 'LinkedIn', LIME); button('next360', 'next360.in', PAPER)
+for a in [('arjun-photography', 'Arjun Studio', 'Product photographer'), ('aura-interiors', 'Aura Interiors', 'Interior design studio'), ('auracare-maternity', 'AuraCare', 'Maternity clinic'), ('astrix', 'Astrix', 'Space manufacturing')]: study(*a)
