@@ -1,6 +1,6 @@
 """Builds the animated SVGs in assets/. Needs: pip install fonttools brotli, and ImageMagick.
 Fonts: Bricolage Grotesque and Space Mono (both SIL Open Font License)."""
-import base64, io, subprocess, sys
+import base64, io, re, subprocess
 from pathlib import Path
 from fontTools.ttLib import TTFont
 from fontTools.subset import Subsetter
@@ -45,8 +45,9 @@ class Svg:
     def save(s, name):
         # -still files are for people who turn motion off (picked by <picture> in the README)
         for suffix, css in (('', RISE+s.css+'@media (prefers-reduced-motion:reduce){*{animation:none!important}.off{display:none}}'), ('-still', '.off{display:none}')):
+          body = ''.join(s.b) if not suffix else re.sub(r'<animate[^>]*/>', '', ''.join(s.b))
           (OUT/f'{name}{suffix}.svg').write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {s.w} {s.h}" width="{s.w}" height="{s.h}" role="img" aria-label="{s.alt}">'
-            f'<style>{face(s.used)}{css}</style>{"".join(s.b)}</svg>')
+            f'<style>{face(s.used)}{css}</style>{body}</svg>')
 
 RISE = f'.r{{animation:r .7s {EASE} both}}@keyframes r{{from{{opacity:0;transform:translateY(28px)}}}}'
 
@@ -89,32 +90,42 @@ def stats(name, w, cols):
     s.save(name)
 
 def flow(name, wide):
-    w, h = (1200, 430) if wide else (600, 760)
+    """One 6s loop: order placed, parcels reach the vendors together, then each delivery finishes on its own time."""
+    w, h = (1200, 426) if wide else (600, 736)
     s = Svg(w, h, 'How a Next360 order works: one order is split per vendor, and each vendor has its own delivery and payout.'); s.paper()
-    s.css = '.d{animation:d 3s linear infinite}@keyframes d{from{stroke-dashoffset:112}to{stroke-dashoffset:-2}}.n{animation:n 3s ease-out infinite}@keyframes n{0%,14%{opacity:0}18%{opacity:1}60%,100%{opacity:0}}'
-    def node(x, y, bw, bh, label, sub, fill='#fff'):
-        s.card(x, y, bw, bh, fill, 16, 5); s.text(x+20, y+bh/2-2, label, 'D', 34); s.text(x+20, y+bh/2+24, sub, 'B', 18)
-    paths = []
+    T = 'dur="6s" repeatCount="indefinite"'
+    def anim(attr, frames, tag='animate'):
+        ts, vs = zip(*frames)
+        return f'<{tag} attributeName="{attr}" values="{";".join(map(str, vs))}" keyTimes="{";".join(map(str, ts))}" {T}/>'
+    def glow(t0, t1): return anim('fill', [(0, '#fff'), (t0, '#fff'), (round(t0+.02, 3), LIME), (t1, LIME), (round(t1+.05, 3), '#fff'), (1, '#fff')])
+    def node(x, y, bw, bh, label, subs, fill='#fff', a='', text_h=0):
+        s.add(f'<rect x="{x+5}" y="{y+5}" width="{bw}" height="{bh}" rx="16"/><rect x="{x}" y="{y}" width="{bw}" height="{bh}" rx="16" fill="{fill}" stroke="#000" stroke-width="3">{a}</rect>')
+        block = 26+27*len(subs); ty = y+((text_h or bh)-block)/2+25
+        s.text(x+18, ty, label, 'D', 34)
+        for k, t in enumerate(subs): s.text(x+19, ty+27+k*27, t, 'B', 19)
+    def tick(cx, cy, t):
+        fr = lambda a, b: [(0, a), (t, a), (round(t+.025, 3), b), (.93, b), (.97, a), (1, a)]
+        s.add(f'<circle cx="{cx}" cy="{cy}" r="16" fill="{LIME}" stroke="#000" stroke-width="3">{anim("fill", fr(PAPER2, LIME))}</circle>'
+              f'<path d="M{cx-7} {cy+.5}l5 5.500 9-11" fill="none" stroke="#000" stroke-width="3.500" pathLength="1" stroke-dasharray="1 2">{anim("stroke-dashoffset", fr(1.05, 0))}</path>')
+    def parcel(path, t0, t1):
+        # hidden while parked: it starts and ends behind a card
+        s.add(f'<g class="off"><g opacity="0"><rect x="-13" y="-13" width="26" height="26" rx="6" fill="{LIME}" stroke="#000" stroke-width="3"/><path d="M-13-3H13M0-13V-3" stroke="#000" stroke-width="2.500"/>'
+              f'<animateMotion path="{path}" calcMode="spline" keyPoints="0;0;1;1" keyTimes="0;{t0};{t1};1" keySplines="0 0 1 1;.45 0 .25 1;0 0 1 1" {T}/>'
+              f'<animate attributeName="opacity" calcMode="discrete" values="0;1;0" keyTimes="0;{t0};{t1}" {T}/></g></g>')
     if wide:
-        a = (40, 165, 230, 100); V = [(430, 40+i*125, 270, 96) for i in range(3)]; D = [(860, 40+i*125, 300, 96) for i in range(3)]
-        for v, d in zip(V, D):
-            sx, sy, ex, ey = a[0]+a[2]+5, a[1]+50, v[0], v[1]+48
-            paths += [(f'M{sx} {sy}C{sx+80} {sy} {ex-80} {ey} {ex} {ey}', 0), (f'M{v[0]+v[2]+5} {ey}H{d[0]}', 1.0)]
+        a = (40, 163, 230, 100); V = [(430, 40+i*125, 270, 96) for i in range(3)]; D = [(860, 40+i*125, 300, 96) for i in range(3)]; ay = a[1]+50
+        legs = [(f'M240 {ay}H290C360 {ay} 350 {v[1]+48} 420 {v[1]+48}H460', f'M670 {v[1]+48}H890') for v in V]
     else:
-        a = (150, 30, 300, 100); V = [(16+i*194, 290, 176, 100) for i in range(3)]; D = [(16+i*194, 550, 176, 150) for i in range(3)]
-        for v, d in zip(V, D):
-            cx = v[0]+88
-            paths += [(f'M300 135C300 210 {cx} 210 {cx} 290', 0), (f'M{cx} 395V550', 1.0)]
-    for i, (p, dl) in enumerate(paths):
-        dl += (i//2)*.25
-        s.add(f'<path d="{p}" fill="none" stroke="#000" stroke-width="3"/><path class="d off" style="animation-delay:{dl}s" pathLength="100" d="{p}" fill="none" stroke="#000" stroke-width="15" stroke-linecap="round" stroke-dasharray="9 220" stroke-dashoffset="112"/><path class="d off" style="animation-delay:{dl}s" pathLength="100" d="{p}" fill="none" stroke="{LIME}" stroke-width="9" stroke-linecap="round" stroke-dasharray="9 220" stroke-dashoffset="112"/>')
-    node(*a, 'ONE ORDER', 'one checkout', LIME)
-    for i, (v, d) in enumerate(zip(V, D)):
-        node(*v, f'VENDOR {"ABC"[i]}', 'packs its part')
-        if wide: node(*d, 'OWN DELIVERY', 'own refund and payout')
-        else:
-            s.card(*d, '#fff', 16, 5); s.text(d[0]+16, d[1]+48, 'DELIVERY', 'D', 34)
-            for j, t in enumerate(('own refund', 'own payout')): s.text(d[0]+18, d[1]+86+j*28, t, 'B', 20)
+        a = (183, 28, 230, 100); V = [(16+i*194, 270, 176, 96) for i in range(3)]; D = [(16+i*194, 508, 176, 188) for i in range(3)]
+        legs = [(f'M298 100V150C298 215 {v[0]+88} 195 {v[0]+88} 255V300', f'M{v[0]+88} 340V540') for v in V]
+    for p1, p2 in legs: s.add(f'<path d="{p1}" fill="none" stroke="#000" stroke-width="3"/><path d="{p2}" fill="none" stroke="#000" stroke-width="3"/>')
+    leave = [.40, .45, .50]
+    for (p1, p2), t in zip(legs, leave): parcel(p1, .06, .28); parcel(p2, t, round(t+.2, 3))
+    s.add(f'<g><animateTransform attributeName="transform" type="translate" values="0 0;3 3;0 0;0 0" keyTimes="0;.03;.07;1" {T}/>'); node(*a, 'ONE ORDER', ['one checkout'], LIME); s.add('</g>')
+    for i, (v, d, t) in enumerate(zip(V, D, leave)):
+        node(*v, f'VENDOR {"ABC"[i]}', ['packs its part'], a=glow(.205, t))
+        if wide: node(*d, 'OWN DELIVERY', ['own refund and payout']); tick(d[0]+d[2]-34, d[1]+34, round(t+.14, 3))
+        else: node(*d, 'DELIVERY', ['own refund', 'own payout'], text_h=130); tick(d[0]+36, d[1]+d[3]-36, round(t+.14, 3))
     s.save(name)
 
 def ticker(name, w):
